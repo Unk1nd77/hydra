@@ -1,6 +1,5 @@
 # Build files
 build/
-sdkconfig
 sdkconfig.old
 *.log
 

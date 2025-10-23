@@ -7,6 +7,12 @@
 
 static const char *TAG = "BME280";
 
+// Определения для I2C (синхронизированы с main.c)
+#define I2C_MASTER_NUM I2C_NUM_0
+
+// Адрес BME280 на I2C шине
+#define BME280_ADDR 0x76
+
 // Регистры BME280
 #define BME280_REG_ID           0xD0
 #define BME280_REG_RESET        0xE0

@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Исправление ошибки cstdint в ESP8266 RTOS SDK
-# Автор: Kiro AI Assistant
+# Автор: Kiro AI Assistant да я писал нечестно
 # Версия: 1.0
 
 set -e

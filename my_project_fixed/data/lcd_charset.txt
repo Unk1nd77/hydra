@@ -1,0 +1,19 @@
+# ASCII Character Set for LCD Display
+# This file contains ASCII characters that should be displayed correctly on LCD
+
+# Basic ASCII printable characters (32-126)
+! " # $ % & ' ( ) * + , - . / 0 1 2 3 4 5 6 7 8 9 : ; < = > ? @ A B C D E F G H I J K L M N O P Q R S T U V W X Y Z [ \ ] ^ _ ` a b c d e f g h i j k l m n o p q r s t u v w x y z { | } ~
+
+# Special characters for weather display
+# Degree symbol: ° (ASCII 176 or 0xB0)
+# Percent: % (ASCII 37 or 0x25)
+# Space: (ASCII 32 or 0x20)
+
+# LCD Display Format:
+# Line 1: "T=XX.X°C H=XX.X%"
+# Line 2: "P=XXXX.XhPa"
+
+# Characters to avoid (non-ASCII):
+# Japanese: ヤ, メ, 三, ヨ, チ, ユ, ミ
+# These appear when UTF-8 is incorrectly interpreted
+

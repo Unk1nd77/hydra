@@ -20,9 +20,9 @@
 #include "sdkconfig.h"
 #include <sys/param.h>
 
-// Определения для I2C (WeMos D1 Mini)
-#define I2C_MASTER_SCL_IO           2
-#define I2C_MASTER_SDA_IO           14
+// Определения для I2C (WeMos D1 Mini Pro - правильные пины!)
+#define I2C_MASTER_SCL_IO           5
+#define I2C_MASTER_SDA_IO           4
 #define I2C_MASTER_NUM              I2C_NUM_0
 #define I2C_MASTER_TX_BUF_DISABLE   0
 #define I2C_MASTER_RX_BUF_DISABLE   0
@@ -30,8 +30,8 @@
 #define I2C_MASTER_TIMEOUT_MS       1000
 
 // Определения для WiFi
-#define WIFI_SSID      "your_ssid"
-#define WIFI_PASS      "your_password"
+#define WIFI_SSID      "rt451"
+#define WIFI_PASS      "YOUR_WIFI_PASSWORD"
 #define MAXIMUM_RETRY  5
 #define AP_SSID        "Hydra-L"
 #define AP_PASS        "12345678"
@@ -70,6 +70,8 @@ static char lcd_mode = '0';
 static bool lcd_backlight = true;
 static char device_name[32] = {0};
 static char akey[32] = {0};
+static char wifi_name[64] = {0};
+static char wifi_pass[64] = {0};
 
 // Глобальные переменные для сетевой информации
 static char current_ip[16] = "0.0.0.0";
@@ -113,8 +115,10 @@ static float update_average(sensor_avg_t *avg, float new_value) {
 // Инициализация I2C
 static esp_err_t i2c_master_init()
 {
+    ESP_LOGI(TAG, "Initializing I2C...");
+    
     int i2c_master_port = I2C_MASTER_NUM;
-    i2c_config_t conf;
+    i2c_config_t conf = {0}; // Инициализация структуры нулями
     conf.mode = I2C_MODE_MASTER;
     conf.sda_io_num = I2C_MASTER_SDA_IO;
     conf.sda_pullup_en = GPIO_PULLUP_ENABLE;
@@ -122,18 +126,22 @@ static esp_err_t i2c_master_init()
     conf.scl_pullup_en = GPIO_PULLUP_ENABLE;
     conf.clk_stretch_tick = 300; // 300 ticks, Clock stretch is about 210us
     
-    esp_err_t err = i2c_param_config(i2c_master_port, &conf);
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "I2C param config failed: %s", esp_err_to_name(err));
-        return err;
-    }
+    ESP_LOGI(TAG, "I2C config: SDA=%d, SCL=%d", conf.sda_io_num, conf.scl_io_num);
     
-    err = i2c_driver_install(i2c_master_port, conf.mode);
+    // ВАЖНО: Сначала устанавливаем драйвер, потом конфигурируем!
+    esp_err_t err = i2c_driver_install(i2c_master_port, conf.mode);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "I2C driver install failed: %s", esp_err_to_name(err));
         return err;
     }
     
+    err = i2c_param_config(i2c_master_port, &conf);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "I2C param config failed: %s", esp_err_to_name(err));
+        return err;
+    }
+    
+    ESP_LOGI(TAG, "I2C initialized successfully");
     return ESP_OK;
 }
 
@@ -144,14 +152,40 @@ static void event_handler(void* arg, esp_event_base_t event_base,
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
         esp_wifi_connect();
     } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        wifi_event_sta_disconnected_t* disconnected = (wifi_event_sta_disconnected_t*) event_data;
+        ESP_LOGI(TAG, "WiFi disconnected: reason=%d, ssid='%s'", disconnected->reason, disconnected->ssid);
+        
+        // Детальная диагностика причин отключения
+        switch(disconnected->reason) {
+            case 201:
+                ESP_LOGE(TAG, "REASON_NO_AP_FOUND: Access point not found");
+                ESP_LOGE(TAG, "Possible causes: Wrong SSID, AP not in range, antenna problem");
+                break;
+            case 202:
+                ESP_LOGE(TAG, "REASON_AUTH_FAIL: Authentication failed");
+                ESP_LOGE(TAG, "Possible causes: Wrong password, unsupported auth mode");
+                break;
+            case 203:
+                ESP_LOGE(TAG, "REASON_ASSOC_FAIL: Association failed");
+                ESP_LOGE(TAG, "Possible causes: AP overloaded, channel conflict");
+                break;
+            case 204:
+                ESP_LOGE(TAG, "REASON_HANDSHAKE_TIMEOUT: Handshake timeout");
+                ESP_LOGE(TAG, "Possible causes: Weak signal, interference");
+                break;
+            default:
+                ESP_LOGE(TAG, "Unknown disconnect reason: %d", disconnected->reason);
+                break;
+        }
+        
         if (s_retry_num < MAXIMUM_RETRY) {
             esp_wifi_connect();
             s_retry_num++;
-            ESP_LOGI(TAG, "retry to connect to the AP");
+            ESP_LOGI(TAG, "retry to connect to the AP (attempt %d/%d)", s_retry_num, MAXIMUM_RETRY);
         } else {
             xEventGroupSetBits(s_wifi_event_group, WIFI_FAIL_BIT);
+            ESP_LOGE(TAG, "Max retry attempts reached, giving up");
         }
-        ESP_LOGI(TAG,"connect to the AP fail");
     } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t* event = (ip_event_got_ip_t*) event_data;
         ESP_LOGI(TAG, "got ip:" IPSTR, IP2STR(&event->ip_info.ip));
@@ -246,20 +280,43 @@ static esp_err_t load_config(void)
         ESP_LOGW(TAG, "Config file not found, using defaults");
         strcpy(device_name, "Hydra-L-001");
         strcpy(akey, "default_key");
+        strcpy(wifi_name, "rt451");
+        strcpy(wifi_pass, "YOUR_WIFI_PASSWORD");
         return ESP_OK;
     }
     
-    char line[64];
+    char line[128];
+    
+    // Читаем whoami (имя устройства)
     if (fgets(line, sizeof(line), f)) {
-        line[strcspn(line, "\n")] = 0;
+        line[strcspn(line, "\r\n")] = 0;
         strncpy(device_name, line, sizeof(device_name) - 1);
+        ESP_LOGI(TAG, "Device name: %s", device_name);
     }
+    
+    // Читаем Akey
     if (fgets(line, sizeof(line), f)) {
-        line[strcspn(line, "\n")] = 0;
+        line[strcspn(line, "\r\n")] = 0;
         strncpy(akey, line, sizeof(akey) - 1);
+        ESP_LOGI(TAG, "Akey: %s", akey);
+    }
+    
+    // Читаем wifi_name
+    if (fgets(line, sizeof(line), f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        strncpy(wifi_name, line, sizeof(wifi_name) - 1);
+        ESP_LOGI(TAG, "WiFi name: %s", wifi_name);
+    }
+    
+    // Читаем wifi_pass
+    if (fgets(line, sizeof(line), f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        strncpy(wifi_pass, line, sizeof(wifi_pass) - 1);
+        ESP_LOGI(TAG, "WiFi password: %s", wifi_pass);
     }
     
     fclose(f);
+    ESP_LOGI(TAG, "Configuration loaded successfully");
     return ESP_OK;
 }
 
@@ -382,7 +439,8 @@ static void sensor_task(void *pvParameters)
     
     while (1) {
         float temp, hum, press;
-        if (bme280_read(&temp, &hum, &press) == ESP_OK) {
+        esp_err_t ret = bme280_read(&temp, &hum, &press);
+        if (ret == ESP_OK) {
             sensor_data.temperature = update_average(&temp_avg, temp);
             sensor_data.humidity = update_average(&hum_avg, hum);
             sensor_data.pressure = update_average(&press_avg, press);
@@ -390,7 +448,11 @@ static void sensor_task(void *pvParameters)
             ESP_LOGI(TAG, "T=%.1f°C, H=%.1f%%, P=%.1fhPa", 
                      sensor_data.temperature, sensor_data.humidity, sensor_data.pressure);
         } else {
-            ESP_LOGE(TAG, "Failed to read BME280");
+            ESP_LOGW(TAG, "BME280 read failed: %s", esp_err_to_name(ret));
+            // Устанавливаем значения по умолчанию
+            sensor_data.temperature = 0.0;
+            sensor_data.humidity = 0.0;
+            sensor_data.pressure = 0.0;
         }
         
         vTaskDelayUntil(&xLastWakeTime, xFrequency);
@@ -404,33 +466,84 @@ static void lcd_task(void *pvParameters)
     TickType_t xLastWakeTime = xTaskGetTickCount();
     const TickType_t xFrequency = pdMS_TO_TICKS(2000);
     
+    ESP_LOGI(TAG, "LCD task started");
+    
+    // Принудительная инициализация LCD в задаче
+    ESP_LOGI(TAG, "LCD task: attempting LCD initialization");
+    esp_err_t lcd_ret = lcd_init();
+    if (lcd_ret != ESP_OK) {
+        ESP_LOGE(TAG, "LCD task: LCD initialization failed: %s", esp_err_to_name(lcd_ret));
+    } else {
+        ESP_LOGI(TAG, "LCD task: LCD initialized successfully");
+    }
+    
+    // Принудительная инициализация LCD в задаче
+    ESP_LOGI(TAG, "LCD task: attempting LCD initialization");
+    lcd_ret = lcd_init();
+    if (lcd_ret != ESP_OK) {
+        ESP_LOGE(TAG, "LCD task: LCD initialization failed: %s", esp_err_to_name(lcd_ret));
+    } else {
+        ESP_LOGI(TAG, "LCD task: LCD initialized successfully");
+    }
+    
+    // Принудительная инициализация LCD в задаче
+    ESP_LOGI(TAG, "LCD task: attempting LCD initialization");
+    lcd_ret = lcd_init();
+    if (lcd_ret != ESP_OK) {
+        ESP_LOGE(TAG, "LCD task: LCD initialization failed: %s", esp_err_to_name(lcd_ret));
+    } else {
+        ESP_LOGI(TAG, "LCD task: LCD initialized successfully");
+    }
+    
     while (1) {
+        ESP_LOGI(TAG, "LCD task: updating display, mode=%c", lcd_mode);
+        
         switch(lcd_mode) {
             case '0':
+                ESP_LOGI(TAG, "LCD: Displaying sensor data");
                 lcd_clear();
                 lcd_set_cursor(0, 0);
                 snprintf(buf, sizeof(buf), "T=%.1fC H=%.1f%%", sensor_data.temperature, sensor_data.humidity);
+                ESP_LOGI(TAG, "LCD: Printing line 1: %s", buf);
                 lcd_print(buf);
                 lcd_set_cursor(0, 1);
                 snprintf(buf, sizeof(buf), "P=%.1fhPa", sensor_data.pressure);
+                ESP_LOGI(TAG, "LCD: Printing line 2: %s", buf);
                 lcd_print(buf);
                 break;
             case '1':
+                ESP_LOGI(TAG, "LCD: Displaying custom strings");
                 lcd_clear();
                 lcd_set_cursor(0, 0);
+                ESP_LOGI(TAG, "LCD: Printing line 1: %s", lcd_string1);
                 lcd_print(lcd_string1);
                 lcd_set_cursor(0, 1);
+                ESP_LOGI(TAG, "LCD: Printing line 2: %s", lcd_string2);
                 lcd_print(lcd_string2);
                 break;
             case '2':
+                ESP_LOGI(TAG, "LCD: Displaying IP address");
                 lcd_clear();
                 lcd_set_cursor(0, 0);
+                ESP_LOGI(TAG, "LCD: Printing line 1: IP Address:");
                 lcd_print("IP Address:");
                 lcd_set_cursor(0, 1);
+                ESP_LOGI(TAG, "LCD: Printing line 2: %s", current_ip);
                 lcd_print(current_ip);
+                break;
+            default:
+                ESP_LOGI(TAG, "LCD: Unknown mode %c, displaying default", lcd_mode);
+                lcd_clear();
+                lcd_set_cursor(0, 0);
+                ESP_LOGI(TAG, "LCD: Printing line 1: Hydra-L v2.0");
+                lcd_print("Hydra-L v2.0");
+                lcd_set_cursor(0, 1);
+                ESP_LOGI(TAG, "LCD: Printing line 2: Starting...");
+                lcd_print("Starting...");
                 break;
         }
         
+        ESP_LOGI(TAG, "LCD task: display update completed");
         vTaskDelayUntil(&xLastWakeTime, xFrequency);
     }
 }
@@ -500,8 +613,8 @@ static void button_task(void *pvParameters)
     }
 }
 
-// Инициализация WiFi
-static void wifi_init_sta(void)
+// Инициализация WiFi - подключение к существующей сети
+static esp_err_t wifi_init_sta(void)
 {
     s_wifi_event_group = xEventGroupCreate();
 
@@ -516,35 +629,60 @@ static void wifi_init_sta(void)
 
     wifi_config_t wifi_config = {
         .sta = {
-            .ssid = WIFI_SSID,
-            .password = WIFI_PASS,
+            .ssid = "",
+            .password = "",
             .threshold.authmode = WIFI_AUTH_WPA2_PSK,
         },
     };
+    
+    // Копируем параметры WiFi из конфигурации
+    strncpy((char*)wifi_config.sta.ssid, wifi_name, sizeof(wifi_config.sta.ssid) - 1);
+    strncpy((char*)wifi_config.sta.password, wifi_pass, sizeof(wifi_config.sta.password) - 1);
+    
+    ESP_LOGI(TAG, "WiFi config: SSID='%s', Password='%s'", wifi_config.sta.ssid, wifi_config.sta.password);
 
-    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(ESP_IF_WIFI_STA, &wifi_config));
     
-    // Настройка AP
-    wifi_config_t ap_config = {
-        .ap = {
-            .ssid = AP_SSID,
-            .ssid_len = strlen(AP_SSID),
-            .password = AP_PASS,
-            .max_connection = AP_MAX_CONN,
-            .authmode = WIFI_AUTH_WPA_WPA2_PSK
-        },
-    };
-    ESP_ERROR_CHECK(esp_wifi_set_config(ESP_IF_WIFI_AP, &ap_config));
+    // Настройки как в Arduino
+    esp_wifi_set_ps(WIFI_PS_NONE);  // Отключить power save
+    esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N);
     
     ESP_ERROR_CHECK(esp_wifi_start());
+    ESP_LOGI(TAG, "WiFi started successfully");
+    
+    // Задержка как в Arduino
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    
+    // Простая инициализация как в Arduino
+    ESP_LOGI(TAG, "Connecting to WiFi: %s", wifi_name);
+    ESP_ERROR_CHECK(esp_wifi_connect());
+    
+    // Попробуем более простую конфигурацию WiFi
+    ESP_LOGI(TAG, "Trying simpler WiFi configuration...");
+    
+    // Сброс WiFi состояния
+    esp_wifi_disconnect();
+    esp_wifi_stop();
+    vTaskDelay(pdMS_TO_TICKS(500));
+    
+    // Переинициализация с базовыми настройками
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    esp_wifi_init(&cfg);
+    esp_wifi_set_mode(WIFI_MODE_STA);
+    esp_wifi_set_config(ESP_IF_WIFI_STA, &wifi_config);
+    esp_wifi_start();
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    esp_wifi_connect();
 
     ESP_LOGI(TAG, "WiFi initialization finished");
+    return ESP_OK;
 }
 
 void app_main(void)
 {
     ESP_LOGI(TAG, "Starting Hydra-L firmware");
+    ESP_LOGI(TAG, "App main started successfully");
     
     // Инициализация NVS
     esp_err_t ret = nvs_flash_init();
@@ -555,22 +693,84 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(ret);
     ESP_LOGI(TAG, "NVS initialized successfully");
+    ESP_LOGI(TAG, "NVS initialization completed");
 
     // Инициализация I2C
-    ESP_ERROR_CHECK(i2c_master_init());
-    ESP_LOGI(TAG, "I2C initialized successfully");
+    ret = i2c_master_init();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "I2C initialization failed: %s", esp_err_to_name(ret));
+        ESP_LOGW(TAG, "Continuing without I2C...");
+    } else {
+        ESP_LOGI(TAG, "I2C initialized successfully");
+    }
 
     // Инициализация LCD
-    ESP_ERROR_CHECK(lcd_init());
-    lcd_clear();
-    lcd_set_cursor(0, 0);
-    lcd_print("Hydra-L v2.0");
-    lcd_set_cursor(0, 1);
-    lcd_print("Starting...");
+    ESP_LOGI(TAG, "Starting LCD initialization...");
+    ret = lcd_init();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "LCD initialization failed: %s", esp_err_to_name(ret));
+        ESP_LOGW(TAG, "Continuing without LCD...");
+    } else {
+        ESP_LOGI(TAG, "LCD initialized successfully");
+        ESP_LOGI(TAG, "Testing LCD display...");
+        
+        // Тест 1: Очистка экрана
+        ret = lcd_clear();
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "LCD clear failed: %s", esp_err_to_name(ret));
+        } else {
+            ESP_LOGI(TAG, "LCD clear successful");
+        }
+        
+        vTaskDelay(pdMS_TO_TICKS(200));
+        
+        // Тест 2: Установка курсора и печать
+        ret = lcd_set_cursor(0, 0);
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "LCD set cursor failed: %s", esp_err_to_name(ret));
+        } else {
+            ESP_LOGI(TAG, "LCD set cursor successful");
+        }
+        
+        ret = lcd_print("Hydra-L v2.0");
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "LCD print failed: %s", esp_err_to_name(ret));
+        } else {
+            ESP_LOGI(TAG, "LCD print successful");
+        }
+        
+        vTaskDelay(pdMS_TO_TICKS(200));
+        
+        ret = lcd_set_cursor(0, 1);
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "LCD set cursor 2 failed: %s", esp_err_to_name(ret));
+        }
+        
+        ret = lcd_print("Starting...");
+        if (ret != ESP_OK) {
+            ESP_LOGE(TAG, "LCD print 2 failed: %s", esp_err_to_name(ret));
+        }
+        
+        ESP_LOGI(TAG, "LCD test completed");
+    }
 
     // Инициализация BME280
-    ESP_ERROR_CHECK(bme280_init());
-    ESP_LOGI(TAG, "BME280 initialized successfully");
+    ESP_LOGI(TAG, "Starting BME280 initialization...");
+    ret = bme280_init();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "BME280 initialization failed: %s", esp_err_to_name(ret));
+        ESP_LOGW(TAG, "Continuing without BME280...");
+    } else {
+        ESP_LOGI(TAG, "BME280 initialized successfully");
+        ESP_LOGI(TAG, "Testing BME280 sensor...");
+        // Тест чтения данных с датчика
+        float temp, hum, press;
+        if (bme280_read(&temp, &hum, &press) == ESP_OK) {
+            ESP_LOGI(TAG, "BME280 test successful: T=%.1f°C, H=%.1f%%, P=%.1fPa", temp, hum, press);
+        } else {
+            ESP_LOGW(TAG, "BME280 test failed, but sensor initialized");
+        }
+    }
 
     // Инициализация SPIFFS
     esp_vfs_spiffs_conf_t conf = {
@@ -590,7 +790,32 @@ void app_main(void)
     load_config();
 
     // Инициализация WiFi
-    wifi_init_sta();
+    ESP_LOGI(TAG, "Initializing WiFi...");
+    ret = wifi_init_sta();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "WiFi initialization failed: %s", esp_err_to_name(ret));
+        ESP_LOGW(TAG, "Continuing without WiFi...");
+    } else {
+        ESP_LOGI(TAG, "WiFi initialization completed");
+    }
+    
+    // Ожидание подключения к WiFi с таймаутом (только если WiFi инициализирован)
+    if (ret == ESP_OK) {
+        ESP_LOGI(TAG, "Waiting for WiFi connection...");
+        EventBits_t bits = xEventGroupWaitBits(s_wifi_event_group, 
+                                             WIFI_CONNECTED_BIT | WIFI_FAIL_BIT, 
+                                             false, true, pdMS_TO_TICKS(30000));
+        
+        if (bits & WIFI_CONNECTED_BIT) {
+            ESP_LOGI(TAG, "WiFi connected successfully");
+        } else if (bits & WIFI_FAIL_BIT) {
+            ESP_LOGW(TAG, "WiFi connection failed, continuing without WiFi...");
+        } else {
+            ESP_LOGW(TAG, "WiFi connection timeout, continuing without WiFi...");
+        }
+    } else {
+        ESP_LOGW(TAG, "WiFi not initialized, skipping connection wait...");
+    }
 
     // Создание задач
     xTaskCreate(sensor_task, "sensor_task", 4096, NULL, 5, NULL);
@@ -602,6 +827,8 @@ void app_main(void)
     httpd_handle_t server = start_webserver();
     if (server) {
         ESP_LOGI(TAG, "Web server started successfully");
+    } else {
+        ESP_LOGW(TAG, "Web server failed to start, continuing without web interface...");
     }
 
     ESP_LOGI(TAG, "Hydra-L firmware started successfully");

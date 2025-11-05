@@ -657,23 +657,6 @@ static esp_err_t wifi_init_sta(void)
     // Простая инициализация как в Arduino
     ESP_LOGI(TAG, "Connecting to WiFi: %s", wifi_name);
     ESP_ERROR_CHECK(esp_wifi_connect());
-    
-    // Попробуем более простую конфигурацию WiFi
-    ESP_LOGI(TAG, "Trying simpler WiFi configuration...");
-    
-    // Сброс WiFi состояния
-    esp_wifi_disconnect();
-    esp_wifi_stop();
-    vTaskDelay(pdMS_TO_TICKS(500));
-    
-    // Переинициализация с базовыми настройками
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    esp_wifi_init(&cfg);
-    esp_wifi_set_mode(WIFI_MODE_STA);
-    esp_wifi_set_config(ESP_IF_WIFI_STA, &wifi_config);
-    esp_wifi_start();
-    vTaskDelay(pdMS_TO_TICKS(1000));
-    esp_wifi_connect();
 
     ESP_LOGI(TAG, "WiFi initialization finished");
     return ESP_OK;

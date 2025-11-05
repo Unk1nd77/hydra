@@ -1,11 +1,14 @@
 #include <stdio.h>
 #include <string.h>
+#include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/event_groups.h"
 #include "esp_system.h"
 #include "esp_wifi.h"
+#include "esp_event.h"
 #include "esp_log.h"
+#include "esp_err.h"
 #include "nvs_flash.h"
 #include "esp_http_server.h"
 #include "driver/i2c.h"
@@ -17,7 +20,6 @@
 #include "esp_http_client.h"
 #include "cJSON.h"
 #include "esp_ota_ops.h"
-#include "sdkconfig.h"
 #include <sys/param.h>
 
 // Определения для I2C (WeMos D1 Mini Pro - правильные пины!)

@@ -631,7 +631,7 @@ static esp_err_t wifi_init_sta(void)
         .sta = {
             .ssid = "",
             .password = "",
-            .threshold.authmode = WIFI_AUTH_WPA2_PSK,
+            .threshold.authmode = WIFI_AUTH_OPEN,
         },
     };
     

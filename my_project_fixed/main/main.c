@@ -22,6 +22,11 @@
 #include "esp_ota_ops.h"
 #include <sys/param.h>
 
+// Исправление для IntelliSense IDE - макрос определяется при компиляции
+#ifndef __ESP_FILE__
+#define __ESP_FILE__ __FILE__
+#endif
+
 // Определения для I2C (WeMos D1 Mini Pro - правильные пины!)
 #define I2C_MASTER_SCL_IO           5
 #define I2C_MASTER_SDA_IO           4

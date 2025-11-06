@@ -673,9 +673,24 @@ static esp_err_t wifi_init_sta(void)
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(ESP_IF_WIFI_STA, &wifi_config));
     
-    // Настройки как в Arduino
+    // КРИТИЧНО! Настройки как в Arduino
+    ESP_LOGI(TAG, "Setting WiFi parameters...");
     esp_wifi_set_ps(WIFI_PS_NONE);  // Отключить power save
     esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N);
+    
+    // КРИТИЧНО! Установка страны для RF калибровки
+    wifi_country_t country = {
+        .cc = "RU",
+        .schan = 1,
+        .nchan = 13,
+        .policy = WIFI_COUNTRY_POLICY_AUTO,
+    };
+    esp_wifi_set_country(&country);
+    ESP_LOGI(TAG, "WiFi country set to RU (channels 1-13)");
+    
+    // КРИТИЧНО! Установка bandwidth
+    esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
+    ESP_LOGI(TAG, "WiFi bandwidth set to 20MHz");
     
     ESP_ERROR_CHECK(esp_wifi_start());
     ESP_LOGI(TAG, "WiFi started successfully");

@@ -45,6 +45,10 @@
 #define CONFIG_ESP8266_WIFI_LEFT_CONTINUOUS_RX_BUFFER_NUM 16
 #endif
 
+#ifndef CONFIG_ESP8266_WIFI_TX_PKT_NUM
+#define CONFIG_ESP8266_WIFI_TX_PKT_NUM 6
+#endif
+
 // Определения для I2C (WeMos D1 Mini Pro - правильные пины!)
 #define I2C_MASTER_SCL_IO           5
 #define I2C_MASTER_SDA_IO           4

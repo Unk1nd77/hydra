@@ -680,7 +680,8 @@ static esp_err_t wifi_init_sta(void)
     vTaskDelay(pdMS_TO_TICKS(3000));
     
     // КРИТИЧНО! Сканирование ДО применения конфигурации
-    ESP_LOGI(TAG, "Starting WiFi scan (before connection config)...");
+    ESP_LOGI(TAG, "===== STARTING WIFI SCAN =====");
+    ESP_LOGI(TAG, "Preparing scan configuration...");
     wifi_scan_config_t scan_config = {0};
     scan_config.ssid = NULL;
     scan_config.bssid = NULL;
@@ -690,8 +691,9 @@ static esp_err_t wifi_init_sta(void)
     scan_config.scan_time.active.min = 300;
     scan_config.scan_time.active.max = 1500;
     
-    ESP_LOGI(TAG, "Scanning for WiFi networks (may take 20 sec)...");
+    ESP_LOGI(TAG, "Calling esp_wifi_scan_start()...");
     esp_err_t scan_err = esp_wifi_scan_start(&scan_config, true);
+    ESP_LOGI(TAG, "esp_wifi_scan_start() returned: %s", esp_err_to_name(scan_err));
     
     if (scan_err == ESP_OK) {
         uint16_t ap_count = 0;

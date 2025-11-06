@@ -670,82 +670,77 @@ static esp_err_t wifi_init_sta(void)
     
     ESP_LOGI(TAG, "WiFi config: SSID='%s', Password='%s'", wifi_config.sta.ssid, wifi_config.sta.password);
 
+    // КРИТИЧНО! Сначала запускаем WiFi БЕЗ конфигурации для сканирования
+    ESP_LOGI(TAG, "Starting WiFi in STA mode...");
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-    ESP_ERROR_CHECK(esp_wifi_set_config(ESP_IF_WIFI_STA, &wifi_config));
-    
-    // КРИТИЧНО! Настройки как в Arduino
-    ESP_LOGI(TAG, "Setting WiFi parameters...");
-    esp_wifi_set_ps(WIFI_PS_NONE);  // Отключить power save
-    esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N);
-    
-    // КРИТИЧНО! Установка страны для RF калибровки
-    wifi_country_t country = {
-        .cc = "RU",
-        .schan = 1,
-        .nchan = 13,
-        .policy = WIFI_COUNTRY_POLICY_AUTO,
-    };
-    esp_wifi_set_country(&country);
-    ESP_LOGI(TAG, "WiFi country set to RU (channels 1-13)");
-    
-    // КРИТИЧНО! Установка bandwidth
-    esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
-    ESP_LOGI(TAG, "WiFi bandwidth set to 20MHz");
-    
     ESP_ERROR_CHECK(esp_wifi_start());
-    ESP_LOGI(TAG, "WiFi started successfully");
+    ESP_LOGI(TAG, "WiFi started, waiting for radio initialization...");
     
-    // КРИТИЧНО! Увеличенная задержка для полной инициализации RF модуля
-    ESP_LOGI(TAG, "Waiting for WiFi radio initialization (5 sec)...");
-    vTaskDelay(pdMS_TO_TICKS(5000));
+    // КРИТИЧНО! Большая задержка для инициализации RF модуля (как в Arduino)
+    vTaskDelay(pdMS_TO_TICKS(3000));
     
-    // КРИТИЧНО! Сканирование с увеличенным временем на канал
-    ESP_LOGI(TAG, "Starting WiFi scan...");
-    wifi_scan_config_t scan_config = {
-        .ssid = NULL,
-        .bssid = NULL,
-        .channel = 0,
-        .show_hidden = true,  // Показывать скрытые сети
-        .scan_type = WIFI_SCAN_TYPE_ACTIVE,
-        .scan_time.active.min = 300,  // Увеличено с 100 до 300 мс
-        .scan_time.active.max = 1500,  // Увеличено с 300 до 1500 мс
-    };
+    // КРИТИЧНО! Сканирование ДО применения конфигурации
+    ESP_LOGI(TAG, "Starting WiFi scan (before connection config)...");
+    wifi_scan_config_t scan_config = {0};
+    scan_config.ssid = NULL;
+    scan_config.bssid = NULL;
+    scan_config.channel = 0;
+    scan_config.show_hidden = true;
+    scan_config.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+    scan_config.scan_time.active.min = 300;
+    scan_config.scan_time.active.max = 1500;
     
-    ESP_LOGI(TAG, "Scanning for WiFi networks (this may take 20+ seconds)...");
-    
+    ESP_LOGI(TAG, "Scanning for WiFi networks (may take 20 sec)...");
     esp_err_t scan_err = esp_wifi_scan_start(&scan_config, true);
+    
     if (scan_err == ESP_OK) {
         uint16_t ap_count = 0;
         esp_wifi_scan_get_ap_num(&ap_count);
-        ESP_LOGI(TAG, "Found %d access points", ap_count);
+        ESP_LOGI(TAG, "Scan completed: Found %d access points", ap_count);
         
         if (ap_count > 0) {
             wifi_ap_record_t *ap_list = (wifi_ap_record_t *)malloc(sizeof(wifi_ap_record_t) * ap_count);
             if (ap_list) {
                 esp_wifi_scan_get_ap_records(&ap_count, ap_list);
                 bool found = false;
+                ESP_LOGI(TAG, "=== Available WiFi Networks ===");
                 for (int i = 0; i < ap_count; i++) {
-                    ESP_LOGI(TAG, "AP[%d]: SSID=%s, RSSI=%d, Ch=%d", 
-                             i, ap_list[i].ssid, ap_list[i].rssi, ap_list[i].primary);
+                    ESP_LOGI(TAG, "  [%d] SSID='%s' RSSI=%d Ch=%d Auth=%d", 
+                             i, ap_list[i].ssid, ap_list[i].rssi, 
+                             ap_list[i].primary, ap_list[i].authmode);
                     if (strcmp((char*)ap_list[i].ssid, wifi_name) == 0) {
                         found = true;
-                        ESP_LOGI(TAG, ">>> Target AP '%s' FOUND! RSSI=%d", wifi_name, ap_list[i].rssi);
+                        current_rssi = ap_list[i].rssi;
+                        ESP_LOGI(TAG, ">>> TARGET '%s' FOUND! RSSI=%d Ch=%d", 
+                                 wifi_name, ap_list[i].rssi, ap_list[i].primary);
                     }
                 }
+                ESP_LOGI(TAG, "===============================");
                 free(ap_list);
                 
                 if (!found) {
-                    ESP_LOGW(TAG, "!!! Target AP '%s' NOT FOUND in scan results!", wifi_name);
+                    ESP_LOGW(TAG, "WARNING: Target AP '%s' not in scan results", wifi_name);
+                    ESP_LOGW(TAG, "Will try to connect anyway (might be hidden)");
                 }
             }
         } else {
-            ESP_LOGE(TAG, "!!! NO ACCESS POINTS FOUND! Check antenna!");
+            ESP_LOGE(TAG, "!!! SCAN RETURNED 0 NETWORKS !!!");
+            ESP_LOGE(TAG, "This is a DRIVER ISSUE, not hardware!");
         }
     } else {
         ESP_LOGE(TAG, "WiFi scan failed: %s", esp_err_to_name(scan_err));
     }
     
-    // Подключение к сети
+    // Теперь применяем конфигурацию для подключения
+    ESP_LOGI(TAG, "Applying WiFi STA configuration...");
+    ESP_ERROR_CHECK(esp_wifi_set_config(ESP_IF_WIFI_STA, &wifi_config));
+    
+    // Настройки как в Arduino
+    ESP_LOGI(TAG, "Setting WiFi parameters...");
+    esp_wifi_set_ps(WIFI_PS_NONE);
+    esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N);
+    
+    // Подключение
     ESP_LOGI(TAG, "Connecting to WiFi: %s", wifi_name);
     ESP_ERROR_CHECK(esp_wifi_connect());
 

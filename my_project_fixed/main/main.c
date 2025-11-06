@@ -680,20 +680,23 @@ static esp_err_t wifi_init_sta(void)
     ESP_ERROR_CHECK(esp_wifi_start());
     ESP_LOGI(TAG, "WiFi started successfully");
     
-    // КРИТИЧНО! Задержка для инициализации WiFi драйвера
-    vTaskDelay(pdMS_TO_TICKS(2000));
+    // КРИТИЧНО! Увеличенная задержка для полной инициализации RF модуля
+    ESP_LOGI(TAG, "Waiting for WiFi radio initialization (5 sec)...");
+    vTaskDelay(pdMS_TO_TICKS(5000));
     
-    // КРИТИЧНО! Сканирование перед подключением
-    ESP_LOGI(TAG, "Scanning for WiFi networks...");
+    // КРИТИЧНО! Сканирование с увеличенным временем на канал
+    ESP_LOGI(TAG, "Starting WiFi scan...");
     wifi_scan_config_t scan_config = {
         .ssid = NULL,
         .bssid = NULL,
         .channel = 0,
-        .show_hidden = false,
+        .show_hidden = true,  // Показывать скрытые сети
         .scan_type = WIFI_SCAN_TYPE_ACTIVE,
-        .scan_time.active.min = 100,
-        .scan_time.active.max = 300,
+        .scan_time.active.min = 300,  // Увеличено с 100 до 300 мс
+        .scan_time.active.max = 1500,  // Увеличено с 300 до 1500 мс
     };
+    
+    ESP_LOGI(TAG, "Scanning for WiFi networks (this may take 20+ seconds)...");
     
     esp_err_t scan_err = esp_wifi_scan_start(&scan_config, true);
     if (scan_err == ESP_OK) {

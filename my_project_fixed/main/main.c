@@ -658,10 +658,54 @@ static esp_err_t wifi_init_sta(void)
     ESP_ERROR_CHECK(esp_wifi_start());
     ESP_LOGI(TAG, "WiFi started successfully");
     
-    // Задержка как в Arduino
-    vTaskDelay(pdMS_TO_TICKS(1000));
+    // КРИТИЧНО! Задержка для инициализации WiFi драйвера
+    vTaskDelay(pdMS_TO_TICKS(2000));
     
-    // Простая инициализация как в Arduino
+    // КРИТИЧНО! Сканирование перед подключением
+    ESP_LOGI(TAG, "Scanning for WiFi networks...");
+    wifi_scan_config_t scan_config = {
+        .ssid = NULL,
+        .bssid = NULL,
+        .channel = 0,
+        .show_hidden = false,
+        .scan_type = WIFI_SCAN_TYPE_ACTIVE,
+        .scan_time.active.min = 100,
+        .scan_time.active.max = 300,
+    };
+    
+    esp_err_t scan_err = esp_wifi_scan_start(&scan_config, true);
+    if (scan_err == ESP_OK) {
+        uint16_t ap_count = 0;
+        esp_wifi_scan_get_ap_num(&ap_count);
+        ESP_LOGI(TAG, "Found %d access points", ap_count);
+        
+        if (ap_count > 0) {
+            wifi_ap_record_t *ap_list = (wifi_ap_record_t *)malloc(sizeof(wifi_ap_record_t) * ap_count);
+            if (ap_list) {
+                esp_wifi_scan_get_ap_records(&ap_count, ap_list);
+                bool found = false;
+                for (int i = 0; i < ap_count; i++) {
+                    ESP_LOGI(TAG, "AP[%d]: SSID=%s, RSSI=%d, Ch=%d", 
+                             i, ap_list[i].ssid, ap_list[i].rssi, ap_list[i].primary);
+                    if (strcmp((char*)ap_list[i].ssid, wifi_name) == 0) {
+                        found = true;
+                        ESP_LOGI(TAG, ">>> Target AP '%s' FOUND! RSSI=%d", wifi_name, ap_list[i].rssi);
+                    }
+                }
+                free(ap_list);
+                
+                if (!found) {
+                    ESP_LOGW(TAG, "!!! Target AP '%s' NOT FOUND in scan results!", wifi_name);
+                }
+            }
+        } else {
+            ESP_LOGE(TAG, "!!! NO ACCESS POINTS FOUND! Check antenna!");
+        }
+    } else {
+        ESP_LOGE(TAG, "WiFi scan failed: %s", esp_err_to_name(scan_err));
+    }
+    
+    // Подключение к сети
     ESP_LOGI(TAG, "Connecting to WiFi: %s", wifi_name);
     ESP_ERROR_CHECK(esp_wifi_connect());
 

@@ -1,5 +1,7 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <stdbool.h>
 #include "sdkconfig.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -22,9 +24,17 @@
 #include "esp_ota_ops.h"
 #include <sys/param.h>
 
-// Исправление для IntelliSense IDE - макрос определяется при компиляции
+// Исправление для IntelliSense IDE - макросы определяются при компиляции
 #ifndef __ESP_FILE__
 #define __ESP_FILE__ __FILE__
+#endif
+
+#ifndef CONFIG_FREERTOS_HZ
+#define CONFIG_FREERTOS_HZ 100
+#endif
+
+#ifndef CONFIG_ESP8266_WIFI_RX_BUFFER_NUM
+#define CONFIG_ESP8266_WIFI_RX_BUFFER_NUM 16
 #endif
 
 // Определения для I2C (WeMos D1 Mini Pro - правильные пины!)

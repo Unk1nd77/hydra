@@ -675,8 +675,25 @@ static esp_err_t wifi_init_sta(void)
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_start());
     ESP_LOGI(TAG, "WiFi started, waiting for radio initialization...");
-    
-    // КРИТИЧНО! Большая задержка для инициализации RF модуля (как в Arduino)
+
+    // Сброс DHCP клиента как в оригинальной инструкции (wifi_station_dhcpc_start)
+    ESP_LOGI(TAG, "Resetting DHCP client (stop -> clear -> start)...");
+    esp_err_t dhcp_err = tcpip_adapter_dhcpc_stop(TCPIP_ADAPTER_IF_STA);
+    if (dhcp_err != ESP_OK && dhcp_err != ESP_ERR_TCPIP_ADAPTER_DHCP_ALREADY_STOPPED) {
+        ESP_LOGW(TAG, "Failed to stop DHCP client: %s", esp_err_to_name(dhcp_err));
+    }
+
+    tcpip_adapter_ip_info_t ip_info = {0};
+    tcpip_adapter_set_ip_info(TCPIP_ADAPTER_IF_STA, &ip_info);
+
+    dhcp_err = tcpip_adapter_dhcpc_start(TCPIP_ADAPTER_IF_STA);
+    if (dhcp_err != ESP_OK && dhcp_err != ESP_ERR_TCPIP_ADAPTER_DHCP_ALREADY_STARTED) {
+        ESP_LOGW(TAG, "Failed to start DHCP client: %s", esp_err_to_name(dhcp_err));
+    } else {
+        ESP_LOGI(TAG, "DHCP client restarted successfully");
+    }
+
+    // КРИТИЧНО! Большая задержка для инициализации RF модуля (как в Arduino уроке)
     vTaskDelay(pdMS_TO_TICKS(3000));
     
     // КРИТИЧНО! Сканирование ДО применения конфигурации
@@ -736,8 +753,8 @@ static esp_err_t wifi_init_sta(void)
     // Теперь применяем конфигурацию для подключения
     ESP_LOGI(TAG, "Applying WiFi STA configuration...");
     ESP_ERROR_CHECK(esp_wifi_set_config(ESP_IF_WIFI_STA, &wifi_config));
-    
-    // Настройки как в Arduino
+
+    // Настройки как в Arduino уроке (NONE_SLEEP_T + 11N)
     ESP_LOGI(TAG, "Setting WiFi parameters...");
     esp_wifi_set_ps(WIFI_PS_NONE);
     esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N);

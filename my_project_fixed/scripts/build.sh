@@ -104,9 +104,10 @@ if ! check_python_deps; then
     exit 1
 fi
 
-# Очистка предыдущей сборки
-echo "Очистка предыдущей сборки..."
+# Очистка предыдущей сборки (ПОЛНАЯ!)
+echo "Полная очистка предыдущей сборки..."
 rm -rf build/
+python3 $IDF_PATH/tools/idf.py fullclean 2>/dev/null || true
 rm -f sdkconfig
 
 # Копирование конфигурации по умолчанию

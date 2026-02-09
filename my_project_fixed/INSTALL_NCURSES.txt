@@ -1,0 +1,66 @@
+═══════════════════════════════════════════════════════════
+  УСТАНОВКА NCURSES ДЛЯ MENUCONFIG (macOS)
+═══════════════════════════════════════════════════════════
+
+ПРОБЛЕМА:
+menuconfig требует библиотеку ncurses
+
+═══════════════════════════════════════════════════════════
+  РЕШЕНИЕ - Установить ncurses через Homebrew
+═══════════════════════════════════════════════════════════
+
+1. Установить ncurses:
+
+brew install ncurses
+
+2. После установки, запустить menuconfig:
+
+cd /Users/dmitriy/Downloads/Telegram\ Desktop/hydra/my_project_fixed/
+idf.py menuconfig
+
+═══════════════════════════════════════════════════════════
+  АЛЬТЕРНАТИВА - Редактировать sdkconfig напрямую
+═══════════════════════════════════════════════════════════
+
+Если не хотите устанавливать ncurses, можете напрямую 
+редактировать файл sdkconfig:
+
+nano sdkconfig
+
+ИЛИ:
+
+code sdkconfig
+
+Найдите и измените:
+
+# CONFIG_ESP8266_WIFI_DEBUG_LOG_ENABLE is not set
+
+На:
+
+CONFIG_ESP8266_WIFI_DEBUG_LOG_ENABLE=y
+
+Сохраните файл.
+
+═══════════════════════════════════════════════════════════
+  ВАЖНЫЕ ПАРАМЕТРЫ WiFi В sdkconfig
+═══════════════════════════════════════════════════════════
+
+Проверьте эти строки в файле sdkconfig:
+
+CONFIG_SCAN_AP_MAX=99
+CONFIG_ESP8266_WIFI_RX_BUFFER_NUM=16
+CONFIG_ESP8266_WIFI_RX_PKT_NUM=7
+CONFIG_ESP8266_WIFI_TX_PKT_NUM=6
+CONFIG_ESP8266_WIFI_NVS_ENABLED=y
+
+Для включения WiFi debug добавьте:
+CONFIG_ESP8266_WIFI_DEBUG_LOG_ENABLE=y
+
+═══════════════════════════════════════════════════════════
+
+
+
+
+
+
+

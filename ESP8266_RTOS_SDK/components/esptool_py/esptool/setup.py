@@ -109,7 +109,7 @@ setup(
     install_requires=[
         'pyserial>=2.5',
         'pyaes',
-        'ecdsa',
+        'cryptography',
     ],
     scripts=scripts,
     entry_points=entry_points,

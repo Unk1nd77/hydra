@@ -23,9 +23,29 @@ import os
 import struct
 import sys
 
-import ecdsa
 import esptool
 import pyaes
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.backends import default_backend
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature, encode_dss_signature
+
+# ECDSA через cryptography (OpenSSL) вместо python-ecdsa: у python-ecdsa есть
+# атака по времени на P-256 (GHSA-wj6h-64fc-37mp) без исправленной версии.
+# Формат прежний: ключи PEM, подпись — r||s по 32 байта, открытый ключ — x||y.
+
+
+def _ecdsa_sha256():
+    try:  # детерминированная подпись (RFC 6979), как sign_deterministic в python-ecdsa
+        return ec.ECDSA(hashes.SHA256(), deterministic_signing=True)
+    except TypeError:  # cryptography < 42
+        return ec.ECDSA(hashes.SHA256())
+
+
+def _check_curve(key, what):
+    if not isinstance(key.curve, ec.SECP256R1):
+        raise esptool.FatalError("%s uses incorrect curve. ESP32 Secure Boot only supports NIST256p (openssl calls this curve 'prime256v1" % what)
 
 
 def get_chunks(source, chunk_len):
@@ -102,16 +122,18 @@ def generate_signing_key(args):
     """ Generate an ECDSA signing key for signing secure boot images (post-bootloader) """
     if os.path.exists(args.keyfile):
         raise esptool.FatalError("ERROR: Key file %s already exists" % args.keyfile)
-    sk = ecdsa.SigningKey.generate(curve=ecdsa.NIST256p)
+    sk = ec.generate_private_key(ec.SECP256R1(), default_backend())
     with open(args.keyfile, "wb") as f:
-        f.write(sk.to_pem())
+        f.write(sk.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+                                 serialization.NoEncryption()))
     print("ECDSA NIST256p private key in PEM format written to %s" % args.keyfile)
 
 
 def _load_key(args):
-    sk = ecdsa.SigningKey.from_pem(args.keyfile.read())
-    if sk.curve != ecdsa.NIST256p:
-        raise esptool.FatalError("Signing key uses incorrect curve. ESP32 Secure Boot only supports NIST256p (openssl calls this curve 'prime256v1")
+    sk = serialization.load_pem_private_key(args.keyfile.read(), password=None, backend=default_backend())
+    if not isinstance(sk, ec.EllipticCurvePrivateKey):
+        raise esptool.FatalError("Signing key is not an ECDSA key")
+    _check_curve(sk, "Signing key")
     return sk
 
 
@@ -121,11 +143,11 @@ def sign_data(args):
 
     # calculate signature of binary data
     binary_content = args.datafile.read()
-    signature = sk.sign_deterministic(binary_content, hashlib.sha256)
+    r, s = decode_dss_signature(sk.sign(binary_content, _ecdsa_sha256()))
+    signature = r.to_bytes(32, "big") + s.to_bytes(32, "big")
 
     # back-verify signature
-    vk = sk.get_verifying_key()
-    vk.verify(signature, binary_content, hashlib.sha256)  # throws exception on failure
+    sk.public_key().verify(encode_dss_signature(r, s), binary_content, ec.ECDSA(hashes.SHA256()))  # throws exception on failure
 
     if args.output is None or os.path.abspath(args.output) == os.path.abspath(args.datafile.name):  # append signature to input file
         args.datafile.close()
@@ -143,12 +165,13 @@ def verify_signature(args):
     """ Verify a previously signed binary image, using the ECDSA public key """
     try:
         sk = _load_key(args)  # try to load as private key first
-        vk = sk.get_verifying_key()
-    except Exception:  # this is a catchall because ecdsa can throw private Exceptions
+        vk = sk.public_key()
+    except Exception:  # not a private key: load as public key
         args.keyfile.seek(0)
-        vk = ecdsa.VerifyingKey.from_pem(args.keyfile.read())
-    if vk.curve != ecdsa.NIST256p:
-        raise esptool.FatalError("Public key uses incorrect curve. ESP32 Secure Boot only supports NIST256p (openssl calls this curve 'prime256v1")
+        vk = serialization.load_pem_public_key(args.keyfile.read(), backend=default_backend())
+        if not isinstance(vk, ec.EllipticCurvePublicKey):
+            raise esptool.FatalError("Public key is not an ECDSA key")
+    _check_curve(vk, "Public key")
 
     binary_content = args.datafile.read()
     data = binary_content[0:-68]
@@ -156,20 +179,20 @@ def verify_signature(args):
     if sig_version != 0:
         raise esptool.FatalError("Signature block has version %d. This version  of espsecure only supports version 0." % sig_version)
     print("Verifying %d bytes of data" % len(data))
+    r = int.from_bytes(signature[:32], "big")
+    s = int.from_bytes(signature[32:], "big")
     try:
-        if vk.verify(signature, data, hashlib.sha256):
-            print("Signature is valid")
-        else:
-            raise esptool.FatalError("Signature is not valid")
-    except ecdsa.keys.BadSignatureError:
+        vk.verify(encode_dss_signature(r, s), data, ec.ECDSA(hashes.SHA256()))
+        print("Signature is valid")
+    except InvalidSignature:
         raise esptool.FatalError("Signature is not valid")
 
 
 def extract_public_key(args):
     """ Load an ECDSA private key and extract the embedded public key as raw binary data. """
     sk = _load_key(args)
-    vk = sk.get_verifying_key()
-    args.public_keyfile.write(vk.to_string())
+    numbers = sk.public_key().public_numbers()
+    args.public_keyfile.write(numbers.x.to_bytes(32, "big") + numbers.y.to_bytes(32, "big"))
     print("%s public key extracted to %s" % (args.keyfile.name, args.public_keyfile.name))
 
 

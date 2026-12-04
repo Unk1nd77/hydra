@@ -9,16 +9,14 @@
 
 | Папка или файл | Что это |
 |---|---|
-| `my_project_fixed/` | **рабочая прошивка**: `main/main.c` (итог 07.11.2025), драйверы `components/bme280` и `components/lcd`, `sdkconfig`, сборка и прошивка |
-| `my_project_fixed/config/sdkconfig.defaults` | настройки SDK: `build.sh` перед каждой сборкой создаёт из них `sdkconfig` |
+| `my_project_fixed/` | **рабочая прошивка**: `main/main.c` (итог 07.11.2025), драйверы `components/bme280` и `components/lcd`, настройки SDK, сборка и прошивка; описание и API — в её `README.md` |
 | `ESP8266_RTOS_SDK/` | ESP8266 RTOS SDK с собранными библиотеками — **не трогать** |
 | `xtensa-lx106-elf/` | компилятор GCC 8.4.0 для Linux x86-64 — **не трогать** |
 | `install.sh`, `setup_env.sh` | установка окружения и переменные `IDF_PATH`, `PATH` |
-| `README.txt`, `CLEANUP_SUMMARY.txt` | итоговая инструкция и опись папки после уборки 05.11.2025 |
-| `Hydra-L_Report.txt` | отчёт о переносе с Arduino на RTOS: архитектура, сборка, известная проблема Wi-Fi |
+| `Hydra-L_Report.txt` | текст курсовой о переносе с Arduino на RTOS: архитектура, сборка, проблема Wi-Fi |
 | `legacy/arduino/` | исходная прошивка для Arduino (`localServer.ino`, 2020–2021), веб-страница, пример настроек |
 | `legacy/esp-v1/` | первая версия под SDK (до переписывания в v2.0) |
-| `legacy/scripts/`, `legacy/docs/` | прежние скрипты установки и сборки, руководства, журнал ошибок |
+| `legacy/scripts/`, `legacy/docs/` | прежние скрипты установки и сборки, журнал ошибок сборки |
 
 ## Сборка и прошивка (Linux)
 
@@ -36,12 +34,8 @@ cd my_project_fixed
 
 ## Известные проблемы
 
-Под RTOS SDK устройство не находит точки доступа (`reason=201`), хотя Arduino-версия на том же железе работает.
-Что пробовали и почему считают дефектом драйвера — в `Hydra-L_Report.txt`.
-
-`main.c` читает настройки из `/spiffs/config.txt`, но в таблице разделов (`sdkconfig`: одна программа, без раздела
-SPIFFS) места под файловую систему нет, и сборка не записывает туда `data/config.txt`. Скорее всего, прибор
-всегда стартует с настройками по умолчанию из `main.c`.
+Wi-Fi под RTOS SDK не находит точки доступа (`reason=201`), а настройки из SPIFFS не загружаются: под SPIFFS нет
+раздела. Подробнее — в `my_project_fixed/README.md` и `Hydra-L_Report.txt`.
 
 ## История
 

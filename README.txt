@@ -63,10 +63,9 @@ scripts/
   ├── build.sh           ← Скрипт сборки
   └── flash_device.sh    ← Скрипт прошивки
 
-APPLIED_FIX.txt          ← Описание исправлений
 build.sh                 ← Быстрая сборка
 flash.sh                 ← Быстрая прошивка
-setup_env.sh             ← Настройка окружения
+config/sdkconfig.defaults ← Настройки SDK (из них создаётся sdkconfig)
 sdkconfig                ← Конфигурация ESP8266
 
 ═══════════════════════════════════════════════════════════

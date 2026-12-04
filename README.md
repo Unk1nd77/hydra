@@ -10,8 +10,7 @@
 | Папка или файл | Что это |
 |---|---|
 | `my_project_fixed/` | **рабочая прошивка**: `main/main.c` (итог 07.11.2025), драйверы `components/bme280` и `components/lcd`, `sdkconfig`, сборка и прошивка |
-| `my_project_fixed/main/*_test.c`, `main_wifi_fixed.c` | тестовые прошивки и промежуточные варианты Wi-Fi |
-| `my_project_fixed/*.txt`, `*.md` | записки об исправлениях Wi-Fi, menuconfig, пересборке |
+| `my_project_fixed/config/sdkconfig.defaults` | настройки SDK: `build.sh` перед каждой сборкой создаёт из них `sdkconfig` |
 | `ESP8266_RTOS_SDK/` | ESP8266 RTOS SDK с собранными библиотеками — **не трогать** |
 | `xtensa-lx106-elf/` | компилятор GCC 8.4.0 для Linux x86-64 — **не трогать** |
 | `install.sh`, `setup_env.sh` | установка окружения и переменные `IDF_PATH`, `PATH` |
@@ -35,10 +34,14 @@ cd my_project_fixed
 пароль. В репозитории пароль и Akey заменены заглушками `YOUR_WIFI_PASSWORD` и `YOUR_AKEY`; в `main.c` значения
 по умолчанию — тоже заглушки.
 
-## Известная проблема
+## Известные проблемы
 
 Под RTOS SDK устройство не находит точки доступа (`reason=201`), хотя Arduino-версия на том же железе работает.
-Что пробовали и почему считают дефектом драйвера — в `Hydra-L_Report.txt` и `my_project_fixed/WIFI_DEBUG_ANALYSIS.md`.
+Что пробовали и почему считают дефектом драйвера — в `Hydra-L_Report.txt`.
+
+`main.c` читает настройки из `/spiffs/config.txt`, но в таблице разделов (`sdkconfig`: одна программа, без раздела
+SPIFFS) места под файловую систему нет, и сборка не записывает туда `data/config.txt`. Скорее всего, прибор
+всегда стартует с настройками по умолчанию из `main.c`.
 
 ## История
 

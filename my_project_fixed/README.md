@@ -6,36 +6,17 @@
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Build](https://img.shields.io/badge/Build-Passing-brightgreen.svg)]()
 
-## ⚡ Быстрый старт (3 команды)
+## ⚡ Сборка и прошивка (Linux)
+
+Из корня репозитория `hydra`:
 
 ```bash
-git clone https://github.com/Unk1nd77/hydra-l-esp8266.git
-cd hydra-l-esp8266
-./setup.sh && ./flash.sh
+./install.sh                 # один раз: зависимости и Python-окружение
+source setup_env.sh          # IDF_PATH и компилятор в PATH (пути внутри поправь под свою папку)
+cd my_project_fixed
+./build.sh                   # полная пересборка; sdkconfig берётся из config/sdkconfig.defaults
+./flash.sh                   # прошивка, или: python3 $IDF_PATH/tools/idf.py -p /dev/ttyUSB0 flash monitor
 ```
-
-**Готово!** Ваша метеостанция работает на `http://192.168.4.1` 🎉
-
-## 🔧 Ручная установка
-
-<details>
-<summary>Для опытных пользователей (нажмите для раскрытия)</summary>
-
-```bash
-# 1. Клонирование
-git clone https://github.com/Unk1nd77/hydra-l-esp8266.git
-cd hydra-l-esp8266
-
-# 2. Установка окружения
-./scripts/install_macos.sh    # или install_linux.sh
-source ~/esp/setup_env.sh
-
-# 3. Сборка и прошивка
-./build.sh
-python3 $IDF_PATH/tools/idf.py -p /dev/cu.usbserial-* flash monitor
-```
-
-</details>
 
 **После прошивки:** WiFi сеть `Hydra-L` (пароль: `12345678`) → `http://192.168.4.1`
 
@@ -120,88 +101,24 @@ curl -X POST http://192.168.4.1/setLED -d "state=1"
 ```
 </details>
 
-## 📁 Навигация по проекту
-
-## 📁 Структура проекта
+## 📁 Структура папки
 
 ```
-📦 hydra-l-esp8266/
-├── 🔧 setup.sh              # Полная установка одной командой
-├── 🔨 build.sh              # Быстрая сборка
-├── 📱 flash.sh              # Быстрая прошивка
-├── 📂 main/                 # Основной код прошивки (C)
-├── 📂 components/           # Драйверы BME280, LCD (C)
-├── 📂 scripts/              # Скрипты автоматизации (Shell)
-├── 📂 docs/                 # Подробная документация
-└── 📂 config/               # Конфигурационные файлы
+my_project_fixed/
+├── main/main.c              # прошивка: Wi-Fi, HTTP API, задачи FreeRTOS, кнопки, датчик, LCD
+├── components/bme280/       # драйвер датчика BME280 (bme280_init, bme280_read)
+├── components/lcd/          # драйвер LCD 16×2 по I2C (lcd_init, lcd_print, подсветка)
+├── config/sdkconfig.defaults # настройки SDK, из них build.sh каждый раз создаёт sdkconfig
+├── sdkconfig                # последний созданный sdkconfig (перезаписывается при сборке)
+├── data/config.txt          # пример файла настроек устройства для SPIFFS
+├── data/lcd_charset.txt     # таблица русских символов для LCD
+├── scripts/build.sh         # сборка; build.sh в корне папки — короткий вызов
+├── scripts/flash_device.sh  # прошивка; flash.sh — короткий вызов
+└── read_logs.py             # чтение журнала устройства с последовательного порта
 ```
 
-### Детальная структура файлов
-
-#### 📂 `main/` - Основной код
-```
-main/
-└── main.c                   # Главный файл прошивки
-    ├── app_main()          # Точка входа программы
-    ├── WiFi управление     # Подключение к сети и AP режим
-    ├── HTTP сервер         # Веб-сервер и API endpoints
-    ├── Задачи FreeRTOS     # Многозадачность
-    └── Обработка событий   # GPIO, кнопки, сенсоры
-```
-
-#### 📂 `components/` - Драйверы устройств
-
-**BME280 драйвер:**
-```
-components/bme280/
-├── bme280.c                 # Реализация драйвера
-├── include/bme280.h         # Заголовочный файл
-└── CMakeLists.txt          # Конфигурация сборки
-
-Функции:
-- bme280_init()             # Инициализация сенсора
-- bme280_read()             # Чтение данных (T, H, P)
-- Калибровка и компенсация  # Точные измерения
-```
-
-**LCD драйвер:**
-```
-components/lcd/
-├── lcd.c                    # Реализация драйвера
-├── include/lcd.h            # Заголовочный файл
-└── CMakeLists.txt          # Конфигурация сборки
-
-Функции:
-- lcd_init()                # Инициализация дисплея
-- lcd_print()               # Вывод текста
-- lcd_clear()               # Очистка экрана
-- lcd_set_cursor()          # Позиционирование
-- lcd_backlight_on/off()    # Управление подсветкой
-```
-
-#### 📂 Конфигурационные файлы
-```
-├── CMakeLists.txt          # Основная конфигурация сборки
-├── sdkconfig.defaults      # Настройки ESP8266 по умолчанию
-├── Makefile               # Альтернативная система сборки
-└── config_example.txt     # Пример файла конфигурации
-```
-
-#### 📂 Скрипты автоматизации
-```
-├── install_linux.sh       # Установка окружения разработки
-├── build.sh               # Автоматическая сборка проекта
-├── test_build.sh          # Тестирование сборки
-└── upload_to_github.sh    # Загрузка на GitHub
-```
-
-#### 📂 Документация
-```
-├── README.md              # Основная документация (этот файл)
-├── FIXES.md               # Описание исправлений и улучшений
-├── SUMMARY.md             # Краткая сводка проекта
-└── config_example.txt     # Пример конфигурации устройства
-```
+Сборка компилирует только `main/main.c` и два драйвера. Прежние версии `main.c` — в истории git
+(по коммиту на каждую правку из Cursor); старые скрипты и руководства — в `../legacy/`.
 
 ## ⚙️ Конфигурация и настройка
 
@@ -236,75 +153,16 @@ your_wifi_ssid                 # SSID WiFi сети
 your_wifi_password             # Пароль WiFi
 ```
 
-## 🚀 Быстрый старт
+## 🔧 Настройка SDK (menuconfig)
 
-### 1. Клонирование проекта
 ```bash
-git clone https://github.com/Unk1nd77/hydra-l-esp8266.git
-cd hydra-l-esp8266
+python3 $IDF_PATH/tools/idf.py menuconfig    # нужен ncurses
 ```
 
-### 2. Установка окружения разработки
+Чтобы изменения пережили следующую сборку, перенеси их в `config/sdkconfig.defaults`:
+`scripts/build.sh` удаляет `sdkconfig` перед каждой сборкой.
 
-**На macOS:**
-```bash
-./install_macos.sh
-source ~/esp/setup_env.sh
-```
-
-**На Linux:**
-```bash
-./install_linux.sh
-source ~/esp/setup_env.sh
-```
-
-### 3. Сборка и прошивка
-```bash
-# Тестирование окружения (опционально)
-./test_build.sh
-
-# Настройка проекта (опционально)
-./menuconfig.sh
-
-# Сборка проекта (автоматически исправляет проблемы совместимости)
-./build.sh
-
-# Прошивка устройства
-# macOS:
-python3 $IDF_PATH/tools/idf.py -p /dev/cu.usbserial-* flash monitor
-
-# Linux:
-python3 $IDF_PATH/tools/idf.py -p /dev/ttyUSB0 flash monitor
-```
-
-### 🔧 Настройка проекта (menuconfig)
-
-Для тонкой настройки параметров ESP8266 используйте menuconfig:
-```bash
-# Запуск интерактивной настройки
-./menuconfig.sh
-
-# Или напрямую (после установки ncurses)
-python3 $IDF_PATH/tools/idf.py menuconfig
-```
-
-**Основные разделы настройки:**
-- **Serial flasher config** - настройки прошивки и портов
-- **Partition Table** - размеры разделов памяти
-- **Component config → ESP8266-specific** - частота CPU, WiFi настройки
-- **Component config → FreeRTOS** - настройки операционной системы
-- **Component config → Wi-Fi** - параметры WiFi
-- **Component config → HTTP Server** - настройки веб-сервера
-
-### 🔧 Устранение проблем совместимости
-
-Если возникают ошибки с CMake, проект автоматически применяет исправления. 
-Для ручного исправления выполните:
-```bash
-./fix_sdk_compatibility.sh
-```
-
-### 3. Первоначальная настройка
+## 📶 Первоначальная настройка
 1. После прошивки устройство создаст точку доступа **Hydra-L**
 2. Подключитесь к ней с паролем **12345678**
 3. Откройте браузер и перейдите на **192.168.4.1**
@@ -355,10 +213,9 @@ button_task()     # Обработка нажатий кнопок с debounce
 ### Проблемы сборки
 ```bash
 # Проверка окружения
-./test_build.sh
+echo $IDF_PATH && xtensa-lx106-elf-gcc --version
 
-# Очистка и пересборка
-rm -rf build/ sdkconfig
+# Пересборка (build.sh сам чистит build/ и sdkconfig)
 ./build.sh
 ```
 
@@ -422,9 +279,9 @@ Ctrl+T Ctrl+H - справка по командам
 
 ## 🆘 Поддержка и контакты
 
-- **Issues**: [GitHub Issues](https://github.com/Unk1nd77/hydra-l-esp8266/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/Unk1nd77/hydra-l-esp8266/discussions)
-- **Wiki**: [Project Wiki](https://github.com/Unk1nd77/hydra-l-esp8266/wiki)
+- **Issues**: [GitHub Issues](https://github.com/Unk1nd77/hydra/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/Unk1nd77/hydra/discussions)
+- **Wiki**: [Project Wiki](https://github.com/Unk1nd77/hydra/wiki)
 
 ---
 

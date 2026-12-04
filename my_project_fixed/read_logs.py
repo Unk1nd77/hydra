@@ -1,29 +1,31 @@
 #!/usr/bin/env python3
-import serial
-import time
+"""Чтение журнала прибора с последовательного порта.
+
+Использование: read_logs.py [ПОРТ] [СКОРОСТЬ]
+По умолчанию /dev/ttyUSB0 и 115200 — скорость журнала прошивки (CONFIG_CONSOLE_UART_BAUDRATE).
+Первые строки загрузчика ESP8266 идут на 74880 и на 115200 выглядят мусором — это нормально.
+"""
 import sys
+import time
+
+import serial
+
+port = sys.argv[1] if len(sys.argv) > 1 else "/dev/ttyUSB0"
+baud = int(sys.argv[2]) if len(sys.argv) > 2 else 115200
 
 try:
-    # Открываем последовательный порт с правильной скоростью
-    ser = serial.Serial('/dev/ttyACM0', 74880, timeout=1)
-    print("Читаем логи с ESP8266 на скорости 74880 baud...")
-    print("Нажмите Ctrl+C для выхода")
-    
+    ser = serial.Serial(port, baud, timeout=1)
+except Exception as e:
+    print(f"Не открыть {port}: {e}")
+    sys.exit(1)
+
+print(f"Журнал с {port} на {baud} бод, выход — Ctrl+C")
+try:
     while True:
         if ser.in_waiting > 0:
-            data = ser.read(ser.in_waiting)
-            try:
-                # Пытаемся декодировать как UTF-8
-                text = data.decode('utf-8', errors='ignore')
-                print(text, end='')
-            except:
-                # Если не получается декодировать, выводим как есть
-                print(data, end='')
+            print(ser.read(ser.in_waiting).decode("utf-8", errors="replace"), end="", flush=True)
         time.sleep(0.01)
-        
 except KeyboardInterrupt:
-    print("\nВыход...")
+    print("\nВыход")
+finally:
     ser.close()
-except Exception as e:
-    print(f"Ошибка: {e}")
-    sys.exit(1)

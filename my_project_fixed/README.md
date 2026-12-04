@@ -15,7 +15,8 @@ cd my_project_fixed
 ./flash.sh                   # прошивка; или: python3 $IDF_PATH/tools/idf.py -p /dev/ttyUSB0 flash monitor
 ```
 
-`scripts/build.sh` перед каждой сборкой удаляет `sdkconfig` и создаёт его из `config/sdkconfig.defaults`.
+`scripts/build.sh` перед каждой сборкой удаляет `sdkconfig` и создаёт его из `config/sdkconfig.defaults`
+(Flash 4 MB, таблица разделов `partitions.csv`: nvs, phy, приложение 1 MB, spiffs ~2.9 MB).
 Изменения из `idf.py menuconfig` переноси туда, иначе следующая сборка их сотрёт.
 
 ## Что делает прошивка
@@ -45,8 +46,10 @@ curl -X POST http://<ip>/setLED  -d 1          # подсветка: 1 — вк�
 
 - Wi-Fi не находит точки доступа (`reason=201`), хотя Arduino-версия на том же железе подключается.
   Подробности — в `../Hydra-L_Report.txt`.
-- В таблице разделов нет места под SPIFFS, поэтому `config.txt` не загружается и прибор стартует
-  с настройками из `main.c`.
+- Раздел SPIFFS есть (`partitions.csv`, 4 MB Flash, перенесено из проверочной сборки Codex 10.09.2026),
+  но сборка не записывает в него `data/config.txt`: в этом SDK нет `spiffsgen`. При первом запуске раздел
+  форматируется пустым, и прибор берёт настройки из `main.c`, пока `config.txt` не залить отдельно
+  (например, образом `mkspiffs` по адресу `0x110000`).
 - Константы `AP_SSID`, `AP_PASS` и `OTA_URL` объявлены, но не используются.
 
 Журнал устройства можно читать скриптом `read_logs.py` (нужен `pyserial`).
